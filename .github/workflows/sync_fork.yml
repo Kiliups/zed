@@ -1,0 +1,35 @@
+name: Sync and cache fork
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+    steps:
+      - run: |
+          gh repo sync "$GITHUB_REPOSITORY" -b main
+          for branch in $(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate -q '.[].name | select(. != "main")'); do
+            gh api "repos/$GITHUB_REPOSITORY/merges" -f base="$branch" -f head=main || failed=1
+          done
+          exit "${failed:-0}"
+
+  cache:
+    needs: sync
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v17
+        with:
+          name: kiliups
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build -L "github:$GITHUB_REPOSITORY/t3code-integration"
