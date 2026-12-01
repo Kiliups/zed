@@ -510,6 +510,7 @@ dependencies = [
  "language_model_selector",
  "language_models",
  "languages",
+ "libc",
  "log",
  "lru 0.16.4",
  "lsp",
